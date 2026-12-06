@@ -68,6 +68,7 @@ import { SettingKey } from "../setting/setting.response";
 import NumpadDialog from "./numpad-dialog.component";
 import OrderTabs from "./order-tabs.component";
 import POSProductSection from "./pos-product-section";
+import { getOrderDetails } from "../orders/orders.action";
 import { createPOSOrder } from "./pos.action";
 import { usePosStore } from "./pos.store";
 
@@ -800,17 +801,26 @@ export default function PosPage({ isCustomer }: { isCustomer: boolean }) {
         return;
       }
 
+      const orderId = response?.result.payload.id;
+      if (orderId != null) {
+        // Warm the order-details cache so "Go to Order" feels instant
+        void queryClient.prefetchQuery({
+          queryKey: ["order-details", String(orderId)],
+          queryFn: () => getOrderDetails({ slug: String(orderId) }),
+        });
+      }
+
       toast(
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2">
           <span>
-            Sale completed with order no: {response?.result.payload.id}
+            Sale completed with order no: {orderId}
           </span>
           <button
             onClick={() =>
               navigate(
                 isCustomer
-                  ? "/orders/" + response?.result.payload.id
-                  : "/purchase-orders/" + response?.result.payload.id,
+                  ? "/orders/" + orderId
+                  : "/purchase-orders/" + orderId,
               )
             }
             className="ml-2 px-3 py-1 bg-blue-500 text-white rounded hover:bg-blue-600 transition"

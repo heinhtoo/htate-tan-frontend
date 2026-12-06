@@ -110,6 +110,17 @@ function SettingPage() {
               settingKey={SettingKey.LimitSetting}
               type={KeyValueType.BOOLEAN}
             />
+
+            <h2 className="text-lg font-semibold border-b pb-2 mb-4 pt-4">
+              POS Price Sync
+            </h2>
+
+            <SettingSection
+              title="Force Cart Price Update"
+              description="ON = when a product price changes, update that price in every open cart on all devices. OFF = keep prices already in open carts; only new items / next orders use the new price. (ဈေးပြောင်းရင် လက်ရှိ cart ထဲက ပစ္စည်းတွေပါ ပြောင်းမလား / နောက် order မှ ပြောင်းမလား)"
+              settingKey={SettingKey.CartPriceForceUpdate}
+              type={KeyValueType.BOOLEAN}
+            />
           </div>
         </ScrollArea>
       </CardContent>

@@ -15,11 +15,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useDebounce } from "@/hooks/use-debounce";
 import type { ErrorResponse } from "@/lib/actionHelper";
 import { formatCurrency } from "@/lib/currencyHelper";
 import { useErrorStore } from "@/store/error.store";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import {
   DollarSign,
   Edit,
@@ -29,7 +28,7 @@ import {
   SortDesc,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import ErrorPage from "../common/error.page";
@@ -46,11 +45,12 @@ enum ProductOrderByTypes {
   stock_desc = "stock_desc",
 }
 
+const PAGE_SIZE = 50;
+
 export default function ProductPage() {
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState(1);
   const [orderBy, setOrderBy] = useState("");
   const [query, setQuery] = useState("");
-  const debouncedQuery = useDebounce(query, 1000);
 
   // Bulk selection state
   const [selectedProducts, setSelectedProducts] = useState<Set<number>>(
@@ -72,14 +72,16 @@ export default function ProductPage() {
     suffix: "",
   });
 
+  // Load once / on sort only — search + paging stay client-side for speed
   const { data, error, refetch } = useQuery({
-    queryKey: ["product-type-all", page, orderBy, debouncedQuery],
+    placeholderData: keepPreviousData,
+    queryKey: ["product-all", orderBy],
     queryFn: async () => {
       const data = await getProducts({
-        page: page ? page + "" : "0",
+        page: "0",
         size: "300",
         s: orderBy,
-        q: debouncedQuery,
+        q: "",
       });
       if (data.response) {
         return data.response;
@@ -88,6 +90,44 @@ export default function ProductPage() {
       }
     },
   });
+
+  const filteredProducts = useMemo(() => {
+    const list = data?.data ?? [];
+    const q = query.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((p) => {
+      return (
+        p.name?.toLowerCase().includes(q) ||
+        p.sku?.toLowerCase().includes(q) ||
+        p.brand?.name?.toLowerCase().includes(q) ||
+        p.category?.name?.toLowerCase().includes(q)
+      );
+    });
+  }, [data?.data, query]);
+
+  // Reset to first page when search/sort changes
+  useEffect(() => {
+    setPage(1);
+  }, [query, orderBy]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pagedProducts = useMemo(() => {
+    const start = (currentPage - 1) * PAGE_SIZE;
+    return filteredProducts.slice(start, start + PAGE_SIZE);
+  }, [filteredProducts, currentPage]);
+
+  const clientPagination = useMemo(
+    () => ({
+      currentPage,
+      totalPages,
+      totalItems: filteredProducts.length,
+      pageSize: PAGE_SIZE,
+      hasNextPage: currentPage < totalPages,
+      hasPreviousPage: currentPage > 1,
+    }),
+    [currentPage, totalPages, filteredProducts.length],
+  );
 
   const navigate = useNavigate();
 
@@ -122,10 +162,21 @@ export default function ProductPage() {
   };
 
   const toggleSelectAll = () => {
-    if (selectedProducts.size === data?.data.length) {
-      setSelectedProducts(new Set());
+    if (
+      pagedProducts.length > 0 &&
+      pagedProducts.every((p) => selectedProducts.has(p.id))
+    ) {
+      setSelectedProducts((prev) => {
+        const next = new Set(prev);
+        pagedProducts.forEach((p) => next.delete(p.id));
+        return next;
+      });
     } else {
-      setSelectedProducts(new Set(data?.data.map((p) => p.id) || []));
+      setSelectedProducts((prev) => {
+        const next = new Set(prev);
+        pagedProducts.forEach((p) => next.add(p.id));
+        return next;
+      });
     }
   };
 
@@ -183,7 +234,7 @@ export default function ProductPage() {
     <Card className="m-6 h-full">
       <CardHeader className="flex flex-row justify-between items-center">
         <CardTitle className="text-xl">
-          Product ({data?.pagination?.totalItems})
+          Product ({filteredProducts.length})
         </CardTitle>
         <div className="w-1/3 flex flex-row items-center gap-3">
           <Input
@@ -211,8 +262,8 @@ export default function ProductPage() {
                 <TableHead className="w-[40px]">
                   <Checkbox
                     checked={
-                      (data?.data?.length ?? 0) > 0 &&
-                      selectedProducts.size === (data?.data?.length ?? 0)
+                      pagedProducts.length > 0 &&
+                      pagedProducts.every((p) => selectedProducts.has(p.id))
                     }
                     onCheckedChange={toggleSelectAll}
                     aria-label="Select all"
@@ -309,7 +360,7 @@ export default function ProductPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data?.data.map((product) => {
+              {pagedProducts.map((product) => {
                 // Logic for Stock Status
                 const isLowStock =
                   product.totalCurrentStock <= product.lowStockAlertAt;
@@ -439,9 +490,9 @@ export default function ProductPage() {
           </Table>
         </ScrollArea>
         <PagePagination
-          pagination={data?.pagination}
-          onPageChange={(page) => {
-            setPage(page);
+          pagination={clientPagination}
+          onPageChange={(nextPage) => {
+            setPage(nextPage);
           }}
         />
       </CardContent>

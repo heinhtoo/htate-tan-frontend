@@ -135,7 +135,15 @@ interface PosStoreState {
 
   // Getters
   getActiveOrder: (isCustomer: boolean) => PosOrder | undefined;
-  syncProducts: (products: ProductResponse[]) => void;
+  /**
+   * Sync catalog products into open carts.
+   * forcePriceUpdate=true  → update prices on existing cart lines (all devices)
+   * forcePriceUpdate=false → leave existing cart prices; new adds still use catalog price
+   */
+  syncProducts: (
+    products: ProductResponse[],
+    options?: { forcePriceUpdate?: boolean },
+  ) => void;
 
   // New state for split active orders
   activeSalesOrderId: string;
@@ -679,21 +687,22 @@ export const usePosStore = create<PosStoreState>()(
         );
       },
 
-      syncProducts(products) {
-        const { orders } = get();
+      syncProducts(products, options) {
+        const forcePriceUpdate = options?.forcePriceUpdate !== false;
+        // Next-order mode: do not touch open carts
+        if (!forcePriceUpdate) return;
 
+        const { orders } = get();
         const productMap = new Map(products.map((p) => [p.id, p]));
+        let changed = false;
 
         const updatedOrders = orders.map((order) => ({
           ...order,
           cart: order.cart.map((item) => {
             const product = productMap.get(item.id);
-
             if (!product) return item;
-
-            // Avoid unnecessary state update
             if (item.price === product.price) return item;
-
+            changed = true;
             return {
               ...item,
               price: Math.max(0, product.price),
@@ -701,7 +710,9 @@ export const usePosStore = create<PosStoreState>()(
           }),
         }));
 
-        set({ orders: updatedOrders });
+        if (changed) {
+          set({ orders: updatedOrders });
+        }
       },
     }),
     {

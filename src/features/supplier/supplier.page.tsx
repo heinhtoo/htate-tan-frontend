@@ -11,12 +11,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useDebounce } from "@/hooks/use-debounce";
 import type { ErrorResponse } from "@/lib/actionHelper";
 import { formatCurrency } from "@/lib/currencyHelper";
 import { useErrorStore } from "@/store/error.store";
 import { usePanelStore } from "@/store/panelStore"; // Assume this is the global store
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, keepPreviousData} from "@tanstack/react-query";
 import { Edit, PlusCircle } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import ErrorPage from "../common/error.page";
 import { getSuppliers, removeSupplier } from "./supplier.action";
@@ -27,14 +29,17 @@ import type { SupplierResponse } from "./supplier.response";
 
 export default function SupplierPage() {
   const { openPanel } = usePanelStore();
+  const [query, setQuery] = useState("");
+  const debouncedQuery = useDebounce(query, 250);
   const { data, error, refetch } = useQuery({
-    queryKey: ["supplier-all"],
+    placeholderData: keepPreviousData,
+    queryKey: ["supplier-all", debouncedQuery],
     queryFn: async () => {
       const data = await getSuppliers({
         page: "0",
         size: "0",
         s: "",
-        q: "",
+        q: debouncedQuery,
       });
       if (data.response) {
         return data.response;
@@ -76,7 +81,11 @@ export default function SupplierPage() {
           Supplier ({data?.pagination?.totalItems})
         </CardTitle>
         <div className="w-1/3 flex flex-row items-center gap-3">
-          <Input placeholder="Search..." />
+          <Input
+            placeholder="Search..."
+            value={query}
+            onChange={(e) => setQuery(e.currentTarget.value)}
+          />
           <Button onClick={handleAdd} className="gap-2">
             <PlusCircle className="h-4 w-4" /> Add New Supplier
           </Button>

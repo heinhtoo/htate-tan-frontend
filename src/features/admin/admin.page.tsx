@@ -18,7 +18,7 @@ import type { ErrorResponse } from "@/lib/actionHelper";
 import { useAuthStore } from "@/store/authStore";
 import { useErrorStore } from "@/store/error.store";
 import { usePanelStore } from "@/store/panelStore"; // Assume this is the global store
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, keepPreviousData} from "@tanstack/react-query";
 import { Edit, PlusCircle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -33,9 +33,10 @@ export default function AdminPage() {
   const { openPanel } = usePanelStore();
   const [page, setPage] = useState(0);
   const [query, setQuery] = useState("");
-  const debouncedQuery = useDebounce(query);
+  const debouncedQuery = useDebounce(query, 250);
   const { user } = useAuthStore();
   const { data, error, refetch } = useQuery({
+    placeholderData: keepPreviousData,
     queryKey: ["admin-all", page, debouncedQuery],
     queryFn: async () => {
       const data = await getAdmins({

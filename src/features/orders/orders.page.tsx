@@ -26,7 +26,7 @@ import { useDebounce } from "@/hooks/use-debounce";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/authStore";
 import { useErrorStore } from "@/store/error.store";
-import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, keepPreviousData} from "@tanstack/react-query";
 import { addDays, format } from "date-fns";
 import {
   CheckCircle2,
@@ -71,7 +71,7 @@ export const getStatusConfig = (status: string) => {
 
 export default function OrdersPage({ isCustomer }: { isCustomer: boolean }) {
   const [search, setSearch] = useState("");
-  const query = useDebounce(search, 400);
+  const query = useDebounce(search, 250);
   const [dateFilter, setDateFilter] = useState("today");
   const [statusFilter, setStatusFilter] = useState("all");
   const [dateRange, setDateRange] = useState<DateRange | undefined>({
@@ -94,6 +94,7 @@ export default function OrdersPage({ isCustomer }: { isCustomer: boolean }) {
 
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, refetch } =
     useInfiniteQuery({
+      placeholderData: keepPreviousData,
       queryKey: [
         "orders",
         query,

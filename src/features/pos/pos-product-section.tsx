@@ -14,8 +14,12 @@ import { getBrands } from "../brand/brand.action";
 import { getCategories } from "../category/category.action";
 import { getLastUpdatedAt, getProducts } from "../product/product.action";
 import type { ProductResponse } from "../product/product.response";
+import { getSetting } from "../setting/setting.action";
+import { SettingKey } from "../setting/setting.response";
 import { usePosStore } from "./pos.store";
 import { UnitSelectionSheet } from "./unit-conversion.sheet";
+
+const POS_PAGE_SIZE = 48;
 
 function POSProductSection({
   addToCart,
@@ -31,6 +35,7 @@ function POSProductSection({
   const [selectedCategory, setSelectedCategory] = useState<number>(-1);
   const [selectedBrand, setSelectedBrand] = useState<number>(-1);
   const [searchQuery, setSearchQuery] = useState("");
+  const [visibleCount, setVisibleCount] = useState(POS_PAGE_SIZE);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [selectedProductForUnit, setSelectedProductForUnit] =
     useState<ProductResponse | null>(null);
@@ -45,6 +50,28 @@ function POSProductSection({
       ),
   });
 
+  const { data: forceCartPriceUpdate, refetch: refetchForcePriceSetting } =
+    useQuery({
+      queryKey: [SettingKey.CartPriceForceUpdate],
+      queryFn: async () => {
+        const data = await getSetting({
+          settingKey: SettingKey.CartPriceForceUpdate,
+        });
+        if (data.response) {
+          return data.response.result.payload.value;
+        }
+        return "true";
+      },
+      // Keep in sync across devices when admin toggles the setting
+      refetchInterval: 15_000,
+    });
+
+  // Shared cache may return string; default ON when unset
+  const shouldForceCartPriceUpdate =
+    forceCartPriceUpdate === undefined || forceCartPriceUpdate === null
+      ? true
+      : String(forceCartPriceUpdate).toLowerCase() === "true";
+
   usePolling(async () => {
     const res = await getLastUpdatedAt();
     const serverTime = res.response?.data.lastUpdatedAt;
@@ -52,17 +79,18 @@ function POSProductSection({
     if (!serverTime) return;
 
     if (isBefore(lastUpdatedAt, serverTime)) {
-      await refetch(); // directly refetch products
+      await Promise.all([refetch(), refetchForcePriceSetting()]);
     }
 
     setLastUpdatedAt(serverTime);
   }, 3000);
 
   useEffect(() => {
-    if (PRODUCTS?.data && isCustomer) {
-      usePosStore.getState().syncProducts(PRODUCTS?.data);
-    }
-  }, [PRODUCTS, isCustomer]);
+    if (!PRODUCTS?.data) return;
+    usePosStore.getState().syncProducts(PRODUCTS.data, {
+      forcePriceUpdate: shouldForceCartPriceUpdate,
+    });
+  }, [PRODUCTS, shouldForceCartPriceUpdate]);
 
   const { data: CATEGORIES } = useQuery({
     queryKey: ["categories-all"],
@@ -79,16 +107,66 @@ function POSProductSection({
   const [isUnitSheetOpen, setIsUnitSheetOpen] = useState(false);
 
   const filteredProducts = useMemo(() => {
-    return PRODUCTS?.data?.filter((p) => {
-      const matchCat =
-        selectedCategory === -1 || p.category.id === selectedCategory;
-      const matchBrand = selectedBrand === -1 || p.brand.id === selectedBrand;
-      const matchSearch = p.name
-        .toLowerCase()
-        .includes(searchQuery.toLowerCase());
-      return matchCat && matchBrand && matchSearch;
-    });
+    const q = searchQuery.trim().toLowerCase();
+    return (
+      PRODUCTS?.data?.filter((p) => {
+        const matchCat =
+          selectedCategory === -1 || p.category.id === selectedCategory;
+        const matchBrand = selectedBrand === -1 || p.brand.id === selectedBrand;
+        const matchSearch =
+          !q ||
+          p.name.toLowerCase().includes(q) ||
+          (p.sku || "").toLowerCase().includes(q);
+        return matchCat && matchBrand && matchSearch;
+      }) ?? []
+    );
   }, [PRODUCTS, selectedCategory, selectedBrand, searchQuery]);
+
+  // Reset window when filters/search change
+  useEffect(() => {
+    setVisibleCount(POS_PAGE_SIZE);
+  }, [selectedCategory, selectedBrand, searchQuery]);
+
+  const visibleProducts = useMemo(
+    () => filteredProducts.slice(0, visibleCount),
+    [filteredProducts, visibleCount],
+  );
+  const hasMore = visibleCount < filteredProducts.length;
+
+  // Precompute brand/category availability with Sets (avoid O(n*m) .find per badge)
+  const categoryIdsInView = useMemo(() => {
+    if (selectedBrand === -1) return null;
+    const ids = new Set<number>();
+    for (const p of PRODUCTS?.data ?? []) {
+      if (p.brand.id === selectedBrand) ids.add(p.category.id);
+    }
+    return ids;
+  }, [PRODUCTS?.data, selectedBrand]);
+
+  const brandIdsInView = useMemo(() => {
+    if (selectedCategory === -1) return null;
+    const ids = new Set<number>();
+    for (const p of PRODUCTS?.data ?? []) {
+      if (p.category.id === selectedCategory) ids.add(p.brand.id);
+    }
+    return ids;
+  }, [PRODUCTS?.data, selectedCategory]);
+
+  const sortedCategories = useMemo(
+    () =>
+      [...(CATEGORIES?.data ?? [])]
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .filter((item) => !categoryIdsInView || categoryIdsInView.has(item.id)),
+    [CATEGORIES?.data, categoryIdsInView],
+  );
+
+  const sortedBrands = useMemo(
+    () =>
+      [...(BRANDS?.data ?? [])]
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .filter((item) => !brandIdsInView || brandIdsInView.has(item.id)),
+    [BRANDS?.data, brandIdsInView],
+  );
 
   return (
     <>
@@ -137,29 +215,18 @@ function POSProductSection({
                   >
                     All Categories
                   </Badge>
-                  {CATEGORIES?.data
-                    .sort((a, b) => a.name.localeCompare(b.name))
-                    .filter((item) => {
-                      if (selectedBrand !== -1) {
-                        return filteredProducts?.find(
-                          (prod) => prod.category.id === item.id,
-                        );
-                      } else {
-                        return true;
+                  {sortedCategories.map((cat) => (
+                    <Badge
+                      key={cat.id}
+                      variant={
+                        selectedCategory === cat.id ? "default" : "secondary"
                       }
-                    })
-                    .map((cat) => (
-                      <Badge
-                        key={cat.id}
-                        variant={
-                          selectedCategory === cat.id ? "default" : "secondary"
-                        }
-                        className={`px-4 py-1.5 cursor-pointer rounded-full transition-all border-none ${selectedCategory === cat.id ? "shadow-lg shadow-blue-200" : ""}`}
-                        onClick={() => setSelectedCategory(cat.id)}
-                      >
-                        {cat.name}
-                      </Badge>
-                    ))}
+                      className={`px-4 py-1.5 cursor-pointer rounded-full transition-all border-none ${selectedCategory === cat.id ? "shadow-lg shadow-blue-200" : ""}`}
+                      onClick={() => setSelectedCategory(cat.id)}
+                    >
+                      {cat.name}
+                    </Badge>
+                  ))}
                 </div>
               </div>
             </div>
@@ -178,29 +245,18 @@ function POSProductSection({
                   >
                     All Brands
                   </Badge>
-                  {BRANDS?.data
-                    .sort((a, b) => a.name.localeCompare(b.name))
-                    .filter((item) => {
-                      if (selectedCategory !== -1) {
-                        return filteredProducts?.find(
-                          (prod) => prod.brand.id === item.id,
-                        );
-                      } else {
-                        return true;
+                  {sortedBrands.map((brand) => (
+                    <Badge
+                      key={brand.id}
+                      variant={
+                        selectedBrand === brand.id ? "default" : "secondary"
                       }
-                    })
-                    .map((brand) => (
-                      <Badge
-                        key={brand.id}
-                        variant={
-                          selectedBrand === brand.id ? "default" : "secondary"
-                        }
-                        className={`px-4 py-1.5 cursor-pointer rounded-full transition-all border-none ${selectedBrand === brand.id ? "shadow-lg shadow-blue-200" : ""}`}
-                        onClick={() => setSelectedBrand(brand.id)}
-                      >
-                        {brand.name}
-                      </Badge>
-                    ))}
+                      className={`px-4 py-1.5 cursor-pointer rounded-full transition-all border-none ${selectedBrand === brand.id ? "shadow-lg shadow-blue-200" : ""}`}
+                      onClick={() => setSelectedBrand(brand.id)}
+                    >
+                      {brand.name}
+                    </Badge>
+                  ))}
                 </div>
               </div>
             </div>
@@ -210,13 +266,14 @@ function POSProductSection({
         <div className="flex-1 bg-slate-50 overflow-hidden flex flex-col relative">
           <div className="px-6 pt-4 shrink-0 flex justify-between items-center">
             <h2 className="text-xs font-bold text-slate-400 uppercase tracking-widest">
-              {filteredProducts?.length || 0} Products Found
+              Showing {visibleProducts.length} of {filteredProducts.length}{" "}
+              Products
             </h2>
           </div>
 
           <ScrollArea className="flex-1 p-4 lg:p-6 max-h-[65vh] ">
             <div className="grid grid-cols-2 xl:grid-cols-6 gap-5 pb-28 lg:pb-0">
-              {filteredProducts?.map((product) => (
+              {visibleProducts.map((product) => (
                 <Card
                   key={product.id}
                   className="group p-0 flex flex-col border-none shadow-sm hover:shadow-2xl hover:-translate-y-1 transition-all cursor-pointer rounded-md overflow-hidden bg-white"
@@ -230,6 +287,8 @@ function POSProductSection({
                   <div className="aspect-square bg-slate-50/50 flex items-center justify-center relative overflow-hidden">
                     <img
                       src={product.imagePath}
+                      loading="lazy"
+                      decoding="async"
                       className="absolute inset-0 h-full w-full object-contain group-hover:scale-110 transition-transform duration-300"
                     />
                     <div className="absolute top-3 right-3 flex flex-col items-end gap-1">
@@ -272,6 +331,21 @@ function POSProductSection({
                 </Card>
               ))}
             </div>
+            {hasMore && (
+              <div className="py-6 flex justify-center">
+                <Button
+                  variant="outline"
+                  className="rounded-full"
+                  onClick={() =>
+                    setVisibleCount((prev) =>
+                      Math.min(prev + POS_PAGE_SIZE, filteredProducts.length),
+                    )
+                  }
+                >
+                  Load more ({filteredProducts.length - visibleCount} left)
+                </Button>
+              </div>
+            )}
           </ScrollArea>
         </div>
       </main>

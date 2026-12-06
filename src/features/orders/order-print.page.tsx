@@ -13,11 +13,11 @@ import { useQuery } from "@tanstack/react-query";
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 import { ArrowLeft, Clock, Printer } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import LoadingPage from "../common/loading.page";
-import { getCustomerDetails } from "../customer/customer.action";
+import { getCustomerDebt } from "../customer/customer.action";
 import { getPrinters, printPdf } from "../printer/printer.action";
 import { InvoicePrintV2 } from "./order-print-v2";
 import { getOrderDetails } from "./orders.action";
@@ -32,21 +32,25 @@ export default function OrderPrintPage() {
   const { data: order, isLoading } = useQuery({
     queryKey: ["order-details", slug],
     queryFn: () => getOrderDetails({ slug: slug ?? "" }),
+    enabled: !!slug,
   });
 
-  const customerId = order?.response?.data?.customer?.id ?? "";
+  const orderData = order?.response?.data;
+  const customerId = orderData?.customer?.id ?? "";
 
-  const { data: customerData } = useQuery({
-    queryKey: ["customer-details", customerId],
+  const { data: debtData } = useQuery({
+    queryKey: ["customer-debt", customerId, orderData?.id],
     queryFn: async () => {
-      const res = await getCustomerDetails({
+      const res = await getCustomerDebt({
         id: customerId!,
-        isCustomer: true,
+        excludeOrderId: orderData?.id,
       });
       if (res.response) return res.response;
-      throw new Error(res.error || ("Failed to fetch" as any));
+      throw new Error(
+        (res.error as any)?.message || "Failed to fetch customer debt",
+      );
     },
-    enabled: !!customerId,
+    enabled: !!customerId && !!orderData?.id,
   });
 
   // Must match InvoicePrintV2 page size (w-[140mm] h-[200mm])
@@ -54,40 +58,7 @@ export default function OrderPrintPage() {
   const PRINT_PAGE_HEIGHT_MM = 200;
   const isA4 = false;
 
-  const ordersList =
-    customerData?.orders.map((o: any) => {
-      const payable =
-        o.totalOrderAmount +
-        o.totalOtherCharges -
-        o.totalOrderDiscountAmount -
-        o.totalAdditionalDiscountAmount;
-      const payment = o.payments
-        .filter(
-          (item: any) =>
-            item.status === "completed" || item.status === "unconfirmed",
-        )
-        .reduce(
-          (acc: number, item: any) => Number(acc) + Number(item.amount),
-          0,
-        );
-      return {
-        ...o,
-        remaining: payable - payment,
-      };
-    }) ?? [];
-
-  const orderData = order?.response?.data;
-
-  const totalDebt = useMemo(
-    () =>
-      ordersList
-        .filter(
-          (item: any) =>
-            item.id !== orderData?.id && item.status !== "Cancelled",
-        )
-        .reduce((acc: any, curr: any) => acc + (curr.remaining || 0), 0),
-    [ordersList, orderData],
-  );
+  const totalDebt = debtData?.totalDebt ?? 0;
 
   useEffect(() => {
     const root = document.documentElement;

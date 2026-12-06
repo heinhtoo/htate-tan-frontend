@@ -1,7 +1,7 @@
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { SearchIcon } from "lucide-react";
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "./ui/button";
 
@@ -9,36 +9,43 @@ function SearchInput({
   placeHolder,
   path,
   className,
+  delay = 250,
 }: {
   placeHolder: string;
   path: string;
   className?: string;
+  delay?: number;
 }) {
   const [searchParams] = useSearchParams();
-  const q = searchParams.get("q");
-  const [value, setValue] = React.useState(q ?? "");
-  //   const [timer, setTimer] = useState(0);
-  const [debouncedInput, setDebouncedInput] = useState("");
+  const q = searchParams.get("q") ?? "";
+  const [value, setValue] = useState(q);
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (value !== q) {
-      //   setTimer(3); // Reset the timer
-      //   const countdown = setInterval(() => {
-      //     setTimer((prev) => (prev > 0 ? prev - 1 : 0));
-      //   }, 1000);
+    setValue(q);
+  }, [q]);
 
-      const debounce = setTimeout(() => {
-        setDebouncedInput(value);
-        //clearInterval(countdown);
-      }, 3000);
+  useEffect(() => {
+    if (value === q) return;
 
-      return () => {
-        clearTimeout(debounce);
-        //clearInterval(countdown);
-      };
-    }
-  }, [debouncedInput, q, value]);
+    const timer = setTimeout(() => {
+      const separator = path.includes("?") ? "&" : "?";
+      const next = value
+        ? `${path}${separator}q=${encodeURIComponent(value)}`
+        : path;
+      navigate(next);
+    }, delay);
+
+    return () => clearTimeout(timer);
+  }, [value, q, path, delay, navigate]);
+
+  const commitSearch = () => {
+    const separator = path.includes("?") ? "&" : "?";
+    const next = value
+      ? `${path}${separator}q=${encodeURIComponent(value)}`
+      : path;
+    navigate(next);
+  };
 
   return (
     <div className={cn("w-full max-w-[250px] relative p-1", className)}>
@@ -49,7 +56,7 @@ function SearchInput({
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
-            navigate(path + "&q=" + value);
+            commitSearch();
           }
         }}
       />
@@ -57,9 +64,7 @@ function SearchInput({
         className="rounded-full absolute right-3 top-3 size-6"
         size={"icon"}
         variant={"ghost"}
-        onClick={() => {
-          navigate(path + "&q=" + value);
-        }}
+        onClick={commitSearch}
       >
         <SearchIcon />
       </Button>

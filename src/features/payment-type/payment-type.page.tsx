@@ -17,7 +17,7 @@ import { useDebounce } from "@/hooks/use-debounce";
 import type { ErrorResponse } from "@/lib/actionHelper";
 import { useErrorStore } from "@/store/error.store";
 import { usePanelStore } from "@/store/panelStore"; // Assume this is the global store
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, keepPreviousData} from "@tanstack/react-query";
 import { Edit, Image, PlusCircle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -31,8 +31,9 @@ import type { PaymentTypeResponse } from "./payment-type.response";
 export default function PaymentTypePage() {
   const { openPanel } = usePanelStore();
   const [query, setQuery] = useState("");
-  const debouncedQuery = useDebounce(query, 1000);
+  const debouncedQuery = useDebounce(query, 250);
   const { data, error, refetch } = useQuery({
+    placeholderData: keepPreviousData,
     queryKey: ["payment-type-all", debouncedQuery],
     queryFn: async () => {
       const data = await getPaymentTypes({

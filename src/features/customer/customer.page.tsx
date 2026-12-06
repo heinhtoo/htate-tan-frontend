@@ -6,6 +6,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Table,
   TableBody,
   TableCell,
@@ -18,15 +25,17 @@ import type { ErrorResponse } from "@/lib/actionHelper";
 import { formatCurrency } from "@/lib/currencyHelper";
 import { useErrorStore } from "@/store/error.store";
 import { usePanelStore } from "@/store/panelStore"; // Assume this is the global store
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Edit, PlusCircle } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import ErrorPage from "../common/error.page";
 import { getCustomers, removeCustomer } from "./customer.action";
 import CustomerForm from "./customer.from";
 import type { CustomerResponse } from "./customer.response";
+
+type DebtFilter = "all" | "debt";
 
 export default function CustomerPage({ isCustomer }: { isCustomer: boolean }) {
   const { openPanel } = usePanelStore();
@@ -35,8 +44,10 @@ export default function CustomerPage({ isCustomer }: { isCustomer: boolean }) {
 
   const [orderBy, setOrderBy] = useState("");
   const [query, setQuery] = useState("");
-  const debouncedQuery = useDebounce(query, 1000);
+  const [debtFilter, setDebtFilter] = useState<DebtFilter>("all");
+  const debouncedQuery = useDebounce(query, 250);
   const { data, error, refetch } = useQuery({
+    placeholderData: keepPreviousData,
     queryKey: ["customer-all", page, debouncedQuery, orderBy, isCustomer],
     queryFn: async () => {
       const data = await getCustomers({
@@ -53,6 +64,14 @@ export default function CustomerPage({ isCustomer }: { isCustomer: boolean }) {
       }
     },
   });
+
+  const filteredCustomers = useMemo(() => {
+    const list = data?.data ?? [];
+    if (debtFilter === "debt") {
+      return list.filter((c) => Number(c.totalDebt || 0) > 0);
+    }
+    return list;
+  }, [data?.data, debtFilter]);
   const handleEdit = (customer: CustomerResponse) => {
     openPanel({
       title: `Edit ${isCustomer ? "Customer" : "Supplier"}: ${customer.name}`,
@@ -93,10 +112,25 @@ export default function CustomerPage({ isCustomer }: { isCustomer: boolean }) {
     <Card className="m-6 h-full">
       <CardHeader className="flex flex-row justify-between items-center">
         <CardTitle className="text-xl">
-          {isCustomer ? "Customer" : "Supplier"} ({data?.pagination?.totalItems}
+          {isCustomer ? "Customer" : "Supplier"} ({filteredCustomers.length}
+          {debtFilter === "debt" && data?.pagination?.totalItems != null
+            ? ` / ${data.pagination.totalItems}`
+            : ""}
           )
         </CardTitle>
-        <div className="w-1/3 flex flex-row items-center gap-3">
+        <div className="flex flex-1 flex-row items-center justify-end gap-3 max-w-xl">
+          <Select
+            value={debtFilter}
+            onValueChange={(value) => setDebtFilter(value as DebtFilter)}
+          >
+            <SelectTrigger className="w-[160px]">
+              <SelectValue placeholder="Filter" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All</SelectItem>
+              <SelectItem value="debt">With Debt</SelectItem>
+            </SelectContent>
+          </Select>
           <Input
             placeholder="Search..."
             value={query}
@@ -104,7 +138,7 @@ export default function CustomerPage({ isCustomer }: { isCustomer: boolean }) {
               setQuery(e.currentTarget.value);
             }}
           />
-          <Button onClick={handleAdd} className="gap-2">
+          <Button onClick={handleAdd} className="gap-2 shrink-0">
             <PlusCircle className="h-4 w-4" /> Add New
             {isCustomer ? "Customer" : "Supplier"}
           </Button>
@@ -146,12 +180,17 @@ export default function CustomerPage({ isCustomer }: { isCustomer: boolean }) {
             </TableHeader>
 
             <TableBody>
-              {data?.data?.length ? (
-                data.data.map((customer: CustomerResponse) => (
+              {filteredCustomers.length ? (
+                filteredCustomers.map((customer: CustomerResponse) => (
                   <TableRow
                     key={customer.id}
                     className="cursor-pointer hover:bg-muted/50"
-                    onClick={() => navigate("/customers/" + customer.id)}
+                    onClick={() =>
+                      navigate(
+                        (isCustomer ? "/customers/" : "/suppliers/") +
+                          customer.id,
+                      )
+                    }
                   >
                     <TableCell>{customer.name || "-"}</TableCell>
 
@@ -295,10 +334,12 @@ export default function CustomerPage({ isCustomer }: { isCustomer: boolean }) {
               ) : (
                 <TableRow>
                   <TableCell
-                    colSpan={5}
+                    colSpan={7}
                     className="text-center py-10 text-muted-foreground"
                   >
-                    No {isCustomer ? "Customer" : "Supplier"} found.
+                    {debtFilter === "debt"
+                      ? `No ${isCustomer ? "customers" : "suppliers"} with debt.`
+                      : `No ${isCustomer ? "Customer" : "Supplier"} found.`}
                   </TableCell>
                 </TableRow>
               )}

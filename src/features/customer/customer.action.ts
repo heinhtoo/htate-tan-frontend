@@ -49,6 +49,25 @@ async function getCustomerDetailsFn({ id, isCustomer }: { id: string, isCustomer
   return data.payload;
 }
 
+async function getCustomerDebtFn({
+  id,
+  excludeOrderId,
+}: {
+  id: string;
+  excludeOrderId?: number | string;
+}) {
+  const response = await axiosClientInstance.get<
+    APIResponse<{ totalDebt: number }>
+  >(
+    "/common/customer/" +
+      id +
+      "/debt" +
+      (excludeOrderId ? `?excludeOrderId=${excludeOrderId}` : ""),
+  );
+
+  return response.data.payload;
+}
+
 async function createCustomerFn({
   data,
   isCustomer,
@@ -136,6 +155,7 @@ async function addPaymentsFn({ id, payload }: { id: string; payload: any }) {
 
 export const getCustomers = withHandler(getCustomersFn);
 export const getCustomerDetails = withHandler(getCustomerDetailsFn);
+export const getCustomerDebt = withHandler(getCustomerDebtFn);
 export const createCustomer = withHandler(createCustomerFn);
 export const updateCustomer = withHandler(updateCustomerFn);
 export const removeCustomer = withHandler(removeCustomerFn);

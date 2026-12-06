@@ -17,4 +17,6 @@ export enum KeyValueType {
 export enum SettingKey {
   StockSetting = "STOCK_SETTING",
   LimitSetting = "LIMIT_SETTING",
+  /** true = update open carts; false = only next new cart lines */
+  CartPriceForceUpdate = "CART_PRICE_FORCE_UPDATE",
 }

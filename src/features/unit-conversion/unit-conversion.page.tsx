@@ -15,7 +15,7 @@ import { useDebounce } from "@/hooks/use-debounce";
 import type { ErrorResponse } from "@/lib/actionHelper";
 import { useErrorStore } from "@/store/error.store";
 import { usePanelStore } from "@/store/panelStore"; // Assume this is the global store
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, keepPreviousData} from "@tanstack/react-query";
 import { Edit, PlusCircle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -32,9 +32,10 @@ import type { UnitConversionResponse } from "./unit-conversion.response";
 export default function UnitConversionPage() {
   const { openPanel } = usePanelStore();
   const [query, setQuery] = useState("");
-  const debouncedQuery = useDebounce(query, 1000);
+  const debouncedQuery = useDebounce(query, 250);
   const { data, error, refetch } = useQuery({
-    queryKey: ["other-charge-all", debouncedQuery],
+    placeholderData: keepPreviousData,
+    queryKey: ["unit-conversion-all", debouncedQuery],
     queryFn: async () => {
       const data = await getUnitConversions({
         page: "0",

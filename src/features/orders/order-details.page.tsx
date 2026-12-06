@@ -95,12 +95,13 @@ import "react-datepicker/dist/react-datepicker.css";
 import { useReactToPrint } from "react-to-print";
 import { toast } from "sonner";
 import CarGateForm from "../car-gate/car-gate.from";
-import { getCustomerDetails } from "../customer/customer.action";
+import LoadingPage from "../common/loading.page";
+import { getCustomerDebt } from "../customer/customer.action";
 import POSProductSection from "../pos/pos-product-section";
 import { cancelPOSOrder } from "../pos/pos.action";
 import { InvoicePrint } from "./order-print";
 import { InvoicePrintV2 } from "./order-print-v2";
-import { OrderStatus, type OrderResponse } from "./order.response";
+import { OrderStatus } from "./order.response";
 
 export default function OrderDetailsPage({
   isCustomer,
@@ -113,9 +114,10 @@ export default function OrderDetailsPage({
   const [isEditMode, setIsEditMode] = useState(false);
   const { user } = useAuthStore();
 
-  const { data: order } = useQuery({
+  const { data: order, isLoading: isOrderLoading } = useQuery({
     queryKey: ["order-details", slug],
     queryFn: () => getOrderDetails({ slug: slug ?? "" }),
+    enabled: !!slug,
   });
 
   const orderData = order?.response?.data;
@@ -215,17 +217,19 @@ export default function OrderDetailsPage({
   const [createdAt, setCreatedAt] = useState<Date | undefined>(undefined);
   const [showDebt, setShowDebt] = useState(false);
 
-  const { data: customerData } = useQuery({
-    queryKey: ["customer-details", customerId],
+  const { data: debtData } = useQuery({
+    queryKey: ["customer-debt", customerId, orderData?.id],
     queryFn: async () => {
-      const res = await getCustomerDetails({
+      const res = await getCustomerDebt({
         id: customerId!,
-        isCustomer,
+        excludeOrderId: orderData?.id,
       });
       if (res.response) return res.response;
-      throw new Error(res.error || ("Failed to fetch" as any));
+      throw new Error(
+        (res.error as any)?.message || "Failed to fetch customer debt",
+      );
     },
-    enabled: !!customerId,
+    enabled: !!customerId && !!orderData?.id,
   });
 
   const paymentsRef = useRef(watchedPayments);
@@ -458,38 +462,11 @@ export default function OrderDetailsPage({
   const itemCount = watchedItems.length;
   const orderPrefix = isCustomer ? "/orders" : "/purchase-orders";
 
-  const ordersList =
-    customerData?.orders.map((o: any) => {
-      const payable =
-        o.totalOrderAmount +
-        o.totalOtherCharges -
-        o.totalOrderDiscountAmount -
-        o.totalAdditionalDiscountAmount;
-      const payment = o.payments
-        .filter(
-          (item: any) =>
-            item.status === "completed" || item.status === "unconfirmed",
-        )
-        .reduce(
-          (acc: number, item: any) => Number(acc) + Number(item.amount),
-          0,
-        );
-      return {
-        ...o,
-        remaining: payable - payment,
-      };
-    }) ?? [];
+  const totalDebt = debtData?.totalDebt ?? 0;
 
-  const totalDebt = useMemo(
-    () =>
-      ordersList
-        .filter(
-          (item: OrderResponse) =>
-            item.id !== orderData?.id && item.status !== "Cancelled",
-        )
-        .reduce((acc: any, curr: any) => acc + (curr.remaining || 0), 0),
-    [ordersList, orderData],
-  );
+  if (isOrderLoading && !orderData) {
+    return <LoadingPage />;
+  }
 
   return (
     <>

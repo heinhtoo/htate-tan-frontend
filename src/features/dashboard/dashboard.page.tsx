@@ -490,30 +490,38 @@ export default function DashboardPage() {
           </Card>
 
           {/* Debt List */}
-          <Card className="border-none shadow-xl bg-white rounded-3xl overflow-hidden">
-            <CardHeader className="bg-rose-50/50 border-b border-rose-100/50 pb-5">
+          <Card className="border-none shadow-xl bg-white rounded-3xl overflow-hidden flex flex-col max-h-[420px]">
+            <CardHeader className="bg-rose-50/50 border-b border-rose-100/50 pb-5 shrink-0">
               <CardTitle className="text-xl font-bold text-rose-700 flex items-center gap-2">
                 <Users className="h-5 w-5" />
                 အကြွေးစာရင်း
               </CardTitle>
-              <CardDescription>Customers with pending balance</CardDescription>
+              <CardDescription>
+                Customers with pending balance
+                {debts?.length ? ` (${debts.length})` : ""}
+              </CardDescription>
             </CardHeader>
-            <CardContent className="pt-6">
-              <div className="space-y-4">
-                {debts?.slice(0, 5).map((d, i) => (
+            <CardContent className="pt-6 flex-1 min-h-0 overflow-y-auto">
+              <div className="space-y-4 pr-1">
+                {(debts?.length ?? 0) === 0 && (
+                  <p className="text-sm text-muted-foreground text-center py-6">
+                    No pending debts
+                  </p>
+                )}
+                {debts?.map((d, i) => (
                   <div
-                    key={i}
+                    key={d.customer.id ?? i}
                     className="flex items-center justify-between p-3 bg-slate-50/50 rounded-2xl border border-slate-100/50"
                   >
-                    <div className="space-y-1">
-                      <p className="font-bold text-slate-900">
+                    <div className="space-y-1 min-w-0">
+                      <p className="font-bold text-slate-900 truncate">
                         {d.customer.name}
                       </p>
                       <p className="text-xs text-muted-foreground">
                         {d.customer.phoneNumber}
                       </p>
                     </div>
-                    <div className="text-right">
+                    <div className="text-right shrink-0 pl-3">
                       <p className="font-black text-rose-600">
                         {d.amount.toLocaleString()} Ks
                       </p>

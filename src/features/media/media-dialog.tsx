@@ -79,7 +79,7 @@ function MediaDialog({
       setDebouncedValue(input);
       // ➡️ Reset pagination control when search or tag changes
       setPage(1);
-    }, 500); // Reduced debounce time for better UX
+    }, 250);
 
     return () => {
       clearTimeout(timer);
