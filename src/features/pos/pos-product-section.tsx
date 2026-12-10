@@ -5,7 +5,9 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { usePolling } from "@/hooks/use-pooling";
+import { isAdmin } from "@/lib/authHelper";
 import { cn } from "@/lib/utils";
+import { useAuthStore } from "@/store/authStore";
 import { useQuery } from "@tanstack/react-query";
 import { isBefore } from "date-fns";
 import { FilterX, Plus, Search } from "lucide-react";
@@ -23,7 +25,6 @@ const POS_PAGE_SIZE = 48;
 
 function POSProductSection({
   addToCart,
-  isCustomer,
 }: {
   addToCart: (
     product: ProductResponse,
@@ -41,6 +42,8 @@ function POSProductSection({
     useState<ProductResponse | null>(null);
 
   const { lastUpdatedAt, setLastUpdatedAt } = usePosStore();
+  const user = useAuthStore((s) => s.user);
+  const userIsAdmin = !!isAdmin(user);
 
   const { data: PRODUCTS, refetch } = useQuery({
     queryKey: ["product-all"],
@@ -64,13 +67,16 @@ function POSProductSection({
       },
       // Keep in sync across devices when admin toggles the setting
       refetchInterval: 15_000,
+      // Staff never force-updates open cart prices
+      enabled: userIsAdmin,
     });
 
-  // Shared cache may return string; default ON when unset
-  const shouldForceCartPriceUpdate =
-    forceCartPriceUpdate === undefined || forceCartPriceUpdate === null
+  // Admin: follow Force Cart Price Update setting (default ON).
+  // Staff: never rewrite open cart lines — keep the price already in cart
+  // (the catalog/admin price at the time the item was added).
+  const shouldForceCartPriceUpdate = forceCartPriceUpdate === undefined || forceCartPriceUpdate === null
       ? true
-      : String(forceCartPriceUpdate).toLowerCase() === "true";
+      : String(forceCartPriceUpdate).toLowerCase() === "true";    
 
   usePolling(async () => {
     const res = await getLastUpdatedAt();
@@ -79,7 +85,9 @@ function POSProductSection({
     if (!serverTime) return;
 
     if (isBefore(lastUpdatedAt, serverTime)) {
-      await Promise.all([refetch(), refetchForcePriceSetting()]);
+      const tasks: Promise<unknown>[] = [refetch()];
+      if (userIsAdmin) tasks.push(refetchForcePriceSetting());
+      await Promise.all(tasks);
     }
 
     setLastUpdatedAt(serverTime);

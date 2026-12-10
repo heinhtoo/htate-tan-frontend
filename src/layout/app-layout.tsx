@@ -38,6 +38,7 @@ import {
   Codesandbox,
   Cog,
   CreditCard,
+  DollarSign,
   DownloadIcon,
   HardDriveDownload,
   ImageIcon,
@@ -112,24 +113,12 @@ export default function AppLayout() {
             icon: PackageOpen,
             addedDate: new Date(2025, 1, 28),
           },
-          // {
-          //   title: "Product Groups",
-          //   url: "/product-groups",
-          //   icon: Package,
-          //   addedDate: new Date(2025, 11, 1),
-          // },
-          // {
-          //   title: "Stock & Inventory",
-          //   url: "/inventory",
-          //   icon: Store,
-          //   addedDate: new Date(2025, 1, 28),
-          // },
-          // {
-          //   title: "Stock History",
-          //   url: "/stock-history",
-          //   icon: DownloadIcon,
-          //   addedDate: new Date(2025, 11, 1),
-          // },
+          {
+            title: "Bulk Price Edit",
+            url: "/products/bulk-price",
+            icon: DollarSign,
+            addedDate: new Date(2026, 3, 10),
+          },
           {
             title: "Warehouse / Store",
             url: "/warehouses",

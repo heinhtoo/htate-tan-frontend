@@ -18,6 +18,7 @@ import OtherChargePage from "@/features/other-charge/other-charge.page";
 import PaymentTypePage from "@/features/payment-type/payment-type.page";
 import POSPage from "@/features/pos/pos.page";
 import ProductTypePage from "@/features/product-type/product-type.page";
+import ProductBulkPricePage from "@/features/product/product-bulk-price.page";
 import ProductDetailsPage from "@/features/product/product-details.page";
 import ProductPage from "@/features/product/product.page";
 import { getProfile } from "@/features/profile/profile.action";
@@ -136,6 +137,10 @@ function RouteList() {
             {/* Configuration Routes (Admin Only) */}
             <Route element={<AdminRoute />}>
               <Route path="products" element={<ProductPage />} />
+              <Route
+                path="products/bulk-price"
+                element={<ProductBulkPricePage />}
+              />
               <Route path="products/:slug" element={<ProductDetailsPage />} />
               <Route path="warehouses" element={<WarehousePage />} />
 

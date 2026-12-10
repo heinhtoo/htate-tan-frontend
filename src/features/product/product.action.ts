@@ -201,6 +201,34 @@ async function updateRestockProductFn({
   return { isSuccess, result };
 }
 
+async function bulkUpdateProductPricesFn({
+  items,
+}: {
+  items: { id: number; price: number; version: number }[];
+}) {
+  const response = await axiosClientInstance.put<
+    APIResponse<{
+      message: string;
+      updated: number;
+      skipped: number;
+      skippedIds: number[];
+    }>
+  >(
+    "/internal/product/bulk-price",
+    addExtraData({
+      items,
+    }),
+  );
+
+  let isSuccess = false;
+  if (response.status >= 200 && response.status < 300) {
+    isSuccess = true;
+  }
+
+  const result = response.data;
+  return { isSuccess, result };
+}
+
 export const getProducts = withHandler(getProductsFn);
 export const getProduct = withHandler(getProductFn);
 export const createProduct = withHandler(createProductFn);
@@ -210,3 +238,4 @@ export const restockProduct = withHandler(restockProductFn);
 export const getLastUpdatedAt = withHandler(getLastUpdatedAtFn);
 export const removeStock = withHandler(removeStockFn);
 export const updateRestockProduct = withHandler(updateRestockProductFn);
+export const bulkUpdateProductPrices = withHandler(bulkUpdateProductPricesFn);
